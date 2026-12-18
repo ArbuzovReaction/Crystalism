@@ -108,7 +108,7 @@ private:
     std::vector<Connection> connections_;
     std::vector<FrameEdge> frameEdges_;
     std::vector<bool> atomTypeVisible_;
-    std::vector<std::array<QVector3D, 3>> polyhedronFaces_;
+    std::vector<std::vector<QVector3D>> polyhedronFaces_; // Convex polygons, vertices in order.
     std::optional<crystal::AtomImage> selected_;
     std::vector<crystal::AtomImage> highlightedRing_;
     std::vector<crystal::AtomImage> neighborhood_;

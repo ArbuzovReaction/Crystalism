@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <utility>
 
 using namespace crystal;
@@ -467,9 +468,9 @@ void CrystalView::addPolyhedron(const AtomImage &center, bool restrictToCell)
             vertices.push_back(cellPosition(fractional));
         }
     }
-    const auto opposite = [&centerPosition](const QVector3D &first, const QVector3D &second) {
-        return QVector3D::dotProduct(first - centerPosition, second - centerPosition) < 0;
-    };
+    // Positions are divided by the longest cell edge, so this is about 0.001 angstrom in a 10 angstrom cell.
+    constexpr float planeTolerance = 1e-4f;
+    std::set<std::vector<std::size_t>> seen;
     for (std::size_t first = 0; first < vertices.size(); ++first) {
         for (std::size_t second = first + 1; second < vertices.size(); ++second) {
             for (std::size_t third = second + 1; third < vertices.size(); ++third) {
@@ -480,21 +481,43 @@ void CrystalView::addPolyhedron(const AtomImage &center, bool restrictToCell)
                 }
                 bool positive = false;
                 bool negative = false;
-                bool coplanar = false;
+                std::vector<std::size_t> corners;
                 for (std::size_t other = 0; other < vertices.size(); ++other) {
-                    if (other == first || other == second || other == third) {
-                        continue;
-                    }
                     const auto side = QVector3D::dotProduct(normal, vertices[other] - vertices[first]);
-                    positive |= side > 1e-6f;
-                    negative |= side < -1e-6f;
-                    coplanar |= std::abs(side) <= 1e-6f;
+                    if (other == first || other == second || other == third || std::abs(side) <= planeTolerance) {
+                        corners.push_back(other);
+                    } else {
+                        (side > 0 ? positive : negative) = true;
+                    }
                 }
-                if ((!positive || !negative) && !coplanar
-                    && (!restrictToCell || (!opposite(vertices[first], vertices[second])
-                                            && !opposite(vertices[first], vertices[third])
-                                            && !opposite(vertices[second], vertices[third])))) {
-                    polyhedronFaces_.push_back({vertices[first], vertices[second], vertices[third]});
+                if (positive && negative) {
+                    continue;
+                }
+                // Neighbors outside the cell are missing here. Skip cuts through the center that they leave open.
+                if (restrictToCell
+                    && std::abs(QVector3D::dotProduct(normal, centerPosition - vertices[first])) <= planeTolerance) {
+                    continue;
+                }
+                // A cube face has four corners, and every three of them lead to the same polygon.
+                if (!seen.insert(corners).second) {
+                    continue;
+                }
+                QVector3D middle;
+                for (const auto corner : corners) {
+                    middle += vertices[corner] / static_cast<float>(corners.size());
+                }
+                const auto right = (vertices[first] - middle).normalized();
+                const auto up = QVector3D::crossProduct(normal, right);
+                const auto angle = [&](std::size_t corner) {
+                    const auto offset = vertices[corner] - middle;
+                    return std::atan2(QVector3D::dotProduct(offset, up), QVector3D::dotProduct(offset, right));
+                };
+                std::sort(corners.begin(), corners.end(), [&](std::size_t left, std::size_t other) {
+                    return angle(left) < angle(other);
+                });
+                auto &face = polyhedronFaces_.emplace_back();
+                for (const auto corner : corners) {
+                    face.push_back(vertices[corner]);
                 }
             }
         }
@@ -554,17 +577,17 @@ void CrystalView::paintEvent(QPaintEvent *)
     };
     std::vector<DrawItem> drawOrder;
     std::vector<LineSegment> segments;
-    std::vector<std::array<QPointF, 3>> projectedFaces;
+    std::vector<QPolygonF> projectedFaces;
     projectedFaces.reserve(polyhedronFaces_.size());
     for (const auto &face : polyhedronFaces_) {
-        std::array<QPointF, 3> polygon;
+        QPolygonF polygon;
         qreal depth = 0;
-        for (std::size_t corner = 0; corner < face.size(); ++corner) {
-            const auto rotated = rotation.rotatedVector(face[corner]);
-            polygon[corner] = project(rotated);
+        for (const auto &corner : face) {
+            const auto rotated = rotation.rotatedVector(corner);
+            polygon << project(rotated);
             depth += rotated.z();
         }
-        drawOrder.push_back({depth / 3, projectedFaces.size(), DrawKind::Face});
+        drawOrder.push_back({depth / face.size(), projectedFaces.size(), DrawKind::Face});
         projectedFaces.push_back(polygon);
     }
     const auto addLine = [&](const ProjectedAtom &start, const ProjectedAtom &finish,
@@ -684,7 +707,7 @@ void CrystalView::paintEvent(QPaintEvent *)
         if (item.kind == DrawKind::Face) {
             painter.setPen(facePen);
             painter.setBrush(faceBrush);
-            painter.drawPolygon(projectedFaces[item.index].data(), 3);
+            painter.drawPolygon(projectedFaces[item.index]);
             continue;
         }
         if (item.kind == DrawKind::Connection) {
