@@ -41,6 +41,10 @@ std::vector<gemmi::Op> symmetry(gemmi::cif::Block &block, const UnitCell &cell, 
     for (const auto *tag : {"_space_group_symop_operation_xyz", "_symmetry_equiv_pos_as_xyz",
                            "_space_group_symop.operation_xyz"}) {
         if (const auto column = block.find_values(tag)) {
+            // "?" or "." means that the operations are not given. Fall back to the symbol or number.
+            if (std::all_of(column.begin(), column.end(), gemmi::cif::is_null)) {
+                continue;
+            }
             source = tag;
             std::vector<gemmi::Op> operations;
             for (const auto &raw : column) {
@@ -106,6 +110,14 @@ std::vector<gemmi::Op> symmetry(gemmi::cif::Block &block, const UnitCell &cell, 
         if (!setting.empty() && (!simpleSetting || group.ext != setting.front())) {
             throw std::runtime_error("Specify symmetry operations or a space group symbol for this setting");
         }
+        if (setting.empty() && group.ext == 'H') {
+            // The reference setting uses hexagonal axes. The cell angles tell whether the file does too.
+            const auto *axes = gemmi::find_spacegroup_by_name(group.hm, cell.angles()[0], cell.angles()[2]);
+            if (axes && axes->ext == 'R') {
+                source = "IT #" + rawNumber + " (rhombohedral axes: " + axes->xhm() + ")";
+                return axes->operations().all_ops_sorted();
+            }
+        }
         source = "IT #" + rawNumber + " (reference setting: " + group.xhm() + ")";
         return group.operations().all_ops_sorted();
     }
@@ -121,6 +133,45 @@ bool samePosition(const Coordinates &first, const Coordinates &second)
         }
     }
     return true;
+}
+
+// CIF files round special positions such as (1/3, 2/3, z) to 0.3333 0.6667. Symmetry then maps the
+// atom to several points a few thousandths of an angstrom apart instead of onto itself.
+// Averaging these images puts the atom back on the symmetry element. Near the tolerance only some of
+// the images may count, so repeat until every operation that counts leaves the atom in place.
+// An export of the result then expands to the same sites when it is imported again.
+Coordinates snapToSpecialPosition(const Coordinates &position, const std::vector<gemmi::Op> &operations,
+                                  const UnitCell &cell)
+{
+    auto current = position;
+    for (int pass = 0; pass < 16; ++pass) {
+        Coordinates sum{};
+        int count = 0;
+        bool rounded = false;
+        for (const auto &operation : operations) {
+            const auto image = operation.apply_to_xyz(current);
+            Coordinates delta{};
+            for (std::size_t axis = 0; axis < delta.size(); ++axis) {
+                delta[axis] = std::remainder(image[axis] - current[axis], 1.0);
+            }
+            const auto d = cell.cartesian(delta);
+            if (std::hypot(d[0], d[1], d[2]) > specialPositionTolerance) {
+                continue;
+            }
+            ++count;
+            for (std::size_t axis = 0; axis < delta.size(); ++axis) {
+                sum[axis] += delta[axis];
+                rounded |= std::abs(delta[axis]) > 1e-10;
+            }
+        }
+        if (!rounded) {
+            return current; // Exact coordinates come back untouched, including their last digit.
+        }
+        for (std::size_t axis = 0; axis < current.size(); ++axis) {
+            current[axis] += sum[axis] / count;
+        }
+    }
+    return position;
 }
 
 CifImport importBlock(gemmi::cif::Block &block, gemmi::cif::Table &table, double bondRatio)
@@ -153,9 +204,9 @@ CifImport importBlock(gemmi::cif::Block &block, gemmi::cif::Table &table, double
         if (chemical.element.atomic_number() == 0) {
             throw std::runtime_error("Unrecognized element at site: " + symbol);
         }
-        const Coordinates position{number(row[0], label + " fract_x"),
-                                   number(row[1], label + " fract_y"),
-                                   number(row[2], label + " fract_z")};
+        const auto position = snapToSpecialPosition({number(row[0], label + " fract_x"),
+                                                     number(row[1], label + " fract_y"),
+                                                     number(row[2], label + " fract_z")}, operations, cell);
         const auto occupancy = row.has2(5) ? number(row[5], label + " occupancy") : 1.0;
         if (occupancy < 0 || occupancy > 1.000001) {
             throw std::runtime_error("Invalid occupancy at site: " + label);
