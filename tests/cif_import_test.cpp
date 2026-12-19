@@ -383,6 +383,7 @@ _space_group_IT_number 1
     check(answer.number == 2 && answer.independentSites == 2 && !answer.revisedCif.empty(),
           "Missed off-origin inversion with coordinate rounding");
     const auto restored = importCif(answer.revisedCif);
+    check(restored.blockName == "Crystalithm", "Incorrect revised CIF block name");
     check(restored.operationCount == 2 && restored.model.sites().size() == 4
           && restored.hasPartialOccupancy && detect(restored).revisedCif.empty(), "Invalid reduced P -1 CIF");
     check(detect(importCif(base + "Na2 Na .156 .204 .716 .5\n")).number == 1,
