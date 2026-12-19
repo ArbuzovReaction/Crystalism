@@ -1,0 +1,4 @@
+/build*/
+/.qtcreator/
+/.idea/
+/CMakeLists.txt.user*
