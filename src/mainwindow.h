@@ -25,11 +25,11 @@ class QDoubleSpinBox;
 class MainWindow : public QMainWindow {
 public:
     MainWindow();
+    void importFile(const QString &path);
 
 private:
     void openSettings();
     void importStructure();
-    void importFile(const QString &path);
     void activateStructure(int row);
     void updateEntryLabels(const QString &formula);
     void structureMenu(int row, const QPoint &position);
