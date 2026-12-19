@@ -17,6 +17,8 @@ struct CifImport {
     std::string hermannMauguin, hall, coordinateSystem;
 };
 
+// Symmetry images of one site closer than this (in angstroms) are the same atom with rounded coordinates.
+inline constexpr double specialPositionTolerance = 0.02;
 CifImport importCif(std::string_view contents, double bondRatio = defaultBondRatio);
 std::string exportCif(const CifImport &structure);
 

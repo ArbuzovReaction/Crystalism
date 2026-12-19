@@ -300,6 +300,56 @@ void checkBondDefaults()
           "Metal/boride contacts suppressed without ligand evidence");
 }
 
+void checkRoundedSpecialPositions()
+{
+    const auto hexagonal = [](const std::string &a, const std::string &c, const std::string &group) {
+        return "data_hexagonal\n_cell_length_a " + a + "\n_cell_length_b " + a + "\n_cell_length_c " + c
+            + "\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 120\n"
+              "_space_group_name_H-M_alt '" + group + "'\n" + atoms;
+    };
+    // Published CIF files write 1/3 and 2/3 with four to six digits.
+    for (const auto *xy : {"0.3333 0.6667", "0.33333 0.66667", "0.333333 0.666667", "0.3333333333 0.6666666667"}) {
+        const auto zincite = importCif(hexagonal("3.2495", "5.2069", "P 63 m c")
+            + "Zn1 Zn " + xy + " 0\nO1 O " + xy + " 0.3821\n");
+        check(zincite.model.sites().size() == 4, "Rounded special position was split into several atoms");
+        check(zincite.model.coordinationShells({0, {}}, 1)[0] == 4, "Expected tetrahedral Zn");
+        check(zincite.model.freeCoordinates(0).size() == 1, "Expected only z to be free in wurtzite");
+        check(checkSpaceGroup(zincite.model, zincite.inputOperations, zincite.declaredNumber).number == 186,
+              "Wrong wurtzite space group");
+        check(importCif(exportCif(zincite)).model.sites().size() == 4, "Wurtzite did not round-trip");
+    }
+    const auto quartz = importCif(hexagonal("4.9137", "5.4047", "P 32 2 1")
+        + "Si1 Si 0.4697 0 0.6667\nO1 O 0.4135 0.2669 0.7858\n");
+    check(quartz.model.reducedFormula() == "SiO2" && quartz.model.coordinationShells({0, {}}, 1)[0] == 4,
+          "Rounded z coordinate changed the composition of quartz");
+
+    // Only some of the images lie within the tolerance here. The atom must not stop halfway.
+    const auto edge = importCif(hexagonal("8", "11", "P 6") + "C1 C 0.9984 0 0.1667\n");
+    check(importCif(exportCif(edge)).model.sites().size() == edge.model.sites().size(),
+          "Position close to the tolerance did not round-trip");
+    const auto general = importCif(hexagonal("8", "11", "P 6") + "C1 C 0.99 0 0.1667\n");
+    check(general.model.sites().size() == 6 && std::abs(general.model.sites()[0].fractional[0] - .99) < 1e-12,
+          "A distinct position was moved onto the axis");
+}
+
+void checkSymmetryTags()
+{
+    const auto unknown = importCif(cubic + "_symmetry_equiv_pos_as_xyz ?\n_space_group_IT_number 225\n" + atoms
+        + "Na1 Na 0 0 0\nCl1 Cl .5 .5 .5\n");
+    check(unknown.operationCount == 192, "An unknown operation list should fall back to the number");
+    const auto bismuth = importCif(R"(data_bismuth
+_cell_length_a 4.746
+_cell_length_b 4.746
+_cell_length_c 4.746
+_cell_angle_alpha 57.23
+_cell_angle_beta 57.23
+_cell_angle_gamma 57.23
+_space_group_IT_number 166
+)" + atoms + "Bi1 Bi .2339 .2339 .2339\n");
+    check(bismuth.operationCount == 12 && bismuth.model.sites().size() == 2
+          && bismuth.model.coordinationShells({0, {}}, 1)[0] == 3, "Rhombohedral cell was read with hexagonal axes");
+}
+
 void checkInvalidFiles()
 {
     for (const auto &input : {std::string("data_bad"), cubic + atoms + "Si1 Si ? 0 0\n",
@@ -380,6 +430,8 @@ int main()
         checkTypeFiltering();
         checkBismuthCoordination();
         checkBondDefaults();
+        checkRoundedSpecialPositions();
+        checkSymmetryTags();
         checkInvalidFiles();
         checkSymmetryRevision();
     } catch (const std::exception &error) {

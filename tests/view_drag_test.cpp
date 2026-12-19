@@ -96,6 +96,20 @@ bool checkRockSaltFrame()
     return frameChangesImage();
 }
 
+// Eight neighbors at the corners of a cube. Each face has four coplanar corners.
+bool checkCubicPolyhedron()
+{
+    const crystal::CrystalModel model(crystal::UnitCell({4.123, 4.123, 4.123}, {90, 90, 90}),
+                                      {{55, {.5, .5, .5}, "Cs", "Cs1"}, {17, {}, "Cl", "Cl1"}});
+    CrystalView view;
+    view.resize(600, 600);
+    view.setModel(model);
+    view.selectSite(0);
+    const auto without = view.grab().toImage();
+    view.setShowPolyhedra(true);
+    return model.neighbors(0).size() == 8 && without != view.grab().toImage();
+}
+
 }
 
 int main(int argc, char **argv)
@@ -103,6 +117,10 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     if (!checkRockSaltFrame()) {
         std::cerr << "Unexpected cell-frame visibility along rock-salt bonds\n";
+        return 1;
+    }
+    if (!checkCubicPolyhedron()) {
+        std::cerr << "Missing coordination polyhedron with coplanar corners\n";
         return 1;
     }
     for (std::size_t axis = 0; axis < 3; ++axis) {
