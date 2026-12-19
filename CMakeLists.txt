@@ -41,6 +41,12 @@ qt_add_executable(Crystalithm
     src/mainwindow.cpp src/mainwindow.h
     src/crystalview.cpp src/crystalview.h
 )
+qt_add_resources(Crystalithm app_icon PREFIX "/" FILES icons/Crystalithm.png)
+if(WIN32)
+    target_sources(Crystalithm PRIVATE icons/Crystalithm.rc)
+    set_source_files_properties(icons/Crystalithm.rc PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/Crystalithm.ico")
+endif()
 set_target_properties(Crystalithm PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
 target_link_libraries(Crystalithm PRIVATE crystal_model Qt6::Widgets)
 

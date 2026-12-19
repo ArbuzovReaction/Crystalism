@@ -161,7 +161,7 @@ SpaceGroupCheck checkSpaceGroup(const CrystalModel &model, const std::vector<std
     const auto cell = standardCell(data);
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::setprecision(16) << "data_Crystalism\n"
+    out << std::setprecision(16) << "data_Crystalithm\n"
         << "_cell_length_a " << cell.a << "\n_cell_length_b " << cell.b << "\n_cell_length_c " << cell.c
         << "\n_cell_angle_alpha " << cell.alpha << "\n_cell_angle_beta " << cell.beta << "\n_cell_angle_gamma " << cell.gamma
         << "\n_space_group_IT_number " << result.number << "\n_space_group_name_H-M_alt "

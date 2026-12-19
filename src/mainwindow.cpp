@@ -184,7 +184,8 @@ MainWindow::MainWindow()
       candidateRatio_(std::clamp(QSettings().value(candidateRatioKey, defaultBondRatio).toDouble(),
                                  minCandidateRatio, maxCandidateRatio))
 {
-    setWindowTitle(QStringLiteral("Crystalism · 晶体拓扑工作台"));
+    const auto name = QCoreApplication::applicationName();
+    setWindowTitle(name + QStringLiteral(" · 晶体拓扑工作台"));
     resize(1220, 760);
 
     auto *root = new QWidget;
@@ -247,7 +248,7 @@ MainWindow::MainWindow()
     header->setSpacing(15);
     settings_ = new QPushButton(QStringLiteral("设置"));
     header->addWidget(settings_);
-    header->addWidget(label(QStringLiteral("Crystalism"), "brand"));
+    header->addWidget(label(name, "brand"));
     header->addWidget(label(QStringLiteral("晶体拓扑工作台"), "muted"));
     header->addStretch();
     header->addWidget(label(QStringLiteral("课程实验 · v0.1"), "tag"));
@@ -519,7 +520,7 @@ MainWindow::MainWindow()
     auto *viewerFrame = panelLayout(viewer, 12);
     viewerPages_ = new QStackedWidget;
     viewerFrame->addWidget(viewerPages_);
-    auto *wordmark = new QLabel(QStringLiteral("Crystalism"));
+    auto *wordmark = new QLabel(name);
     wordmark->setObjectName(QStringLiteral("wordmark"));
     wordmark->setAlignment(Qt::AlignCenter);
     viewerPages_->addWidget(wordmark);

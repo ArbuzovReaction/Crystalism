@@ -107,12 +107,15 @@ int main(int argc, char **argv)
     QTemporaryDir directory;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
-    app.setOrganizationName("CrystalismTest");
+    app.setOrganizationName("CrystalithmTest");
+    app.setApplicationName("Crystalithm");
     MainWindow window;
     window.show();
     app.processEvents();
     auto *combo = window.findChild<QComboBox *>("structures");
     auto *wordmark = window.findChild<QLabel *>("wordmark");
+    require(wordmark && wordmark->text() == "Crystalithm"
+            && window.windowTitle().startsWith("Crystalithm "), "Incorrect application name");
     auto *atoms = window.findChild<QListWidget *>("atomTypes");
     auto *bonds = window.findChild<QListWidget *>("bondTypes");
     auto *table = window.findChild<QTableWidget *>();
